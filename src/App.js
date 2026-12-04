@@ -1,38 +1,34 @@
-import logo from './logo.svg';
-import './App.css';
-import ListPage from './page/ListPage';
-import LoginPage from './page/LoginPage'
-import { useEffect, useState } from 'react';
-import { isLoginedApi, refreshTokenApi } from './api/auth';
+import { useEffect, useState } from "react";
+import ListPage from "./page/ListPage";
+import LoginPage from "./page/LoginPage";
+import { isLoginedApi, refreshTokenApi, tokenStorage } from "./api/auth";
 
-function App() {
-  const [isAuthenticated, setIsAuthenticated] = useState(false)
-
-  useEffect(()=>{
-    (async()=>{
-      const access = localStorage.getItem('access')
-      if (access){
-        let res = await isLoginedApi({access})
-        if (res.status > 400){
-          const refresh = localStorage.getItem('refresh')
-          let res = await refreshTokenApi({refresh})
-          if (res.status > 400){
-            localStorage.removeItem('access')
-            localStorage.removeItem('refresh')
-            return
-          }
-          localStorage.setItem('access', res.data.access)
-          setIsAuthenticated(true)
+export default function App({ Screen = ListPage }) {
+  const [authenticated, setAuthenticated] = useState(null);
+  useEffect(() => {
+    async function checkLogin() {
+      const storage = tokenStorage();
+      const access = storage.getItem("access");
+      const refresh = storage.getItem("refresh");
+      if (!access && !refresh) return setAuthenticated(false);
+      try {
+        const verified = access ? await isLoginedApi({ access }) : null;
+        if (!verified || verified.status === 401) {
+          if (!refresh) return setAuthenticated(false);
+          const refreshed = await refreshTokenApi({ refresh });
+          if (refreshed.status !== 200) return setAuthenticated(false);
+          if (refreshed.data.refresh) storage.setItem("refresh", refreshed.data.refresh);
+          storage.setItem("access", refreshed.data.access);
+        } else if (verified.status !== 200) {
+          return setAuthenticated(false);
         }
-        setIsAuthenticated(true)
+        setAuthenticated(true);
+      } catch {
+        setAuthenticated(false);
       }
-      return
-    })();
-  })
-  if (isAuthenticated){
-    return <ListPage />
-  }
-  return <LoginPage />
+    }
+    checkLogin();
+  }, []);
+  if (authenticated === null) return null;
+  return authenticated ? <Screen /> : <LoginPage />;
 }
-
-export default App;
