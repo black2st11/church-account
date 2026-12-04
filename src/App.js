@@ -30,5 +30,5 @@ export default function App({ Screen = ListPage }) {
     checkLogin();
   }, []);
   if (authenticated === null) return null;
-  return authenticated ? <Screen /> : <LoginPage />;
+  return authenticated ? <Screen /> : <LoginPage onAuthenticated={() => setAuthenticated(true)} />;
 }

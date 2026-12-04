@@ -1,10 +1,10 @@
 import { validDate, weekNumber } from "./calendar.mjs";
-import { ApiError, query } from "./db.mjs";
+import { activeFlagSql, ApiError, query } from "./db.mjs";
 import { requireUser } from "./auth.mjs";
 import { exportReport, formats } from "./reports.mjs";
 
 const active =
-  "EXISTS (SELECT 1 FROM accounting_status WHERE name = '활성' AND is_active = 1)";
+  `EXISTS (SELECT 1 FROM accounting_status WHERE name = '활성' AND ${activeFlagSql})`;
 const fields = "id, name, category, amount, date, deleted";
 const bad = (message) => new ApiError(400, message);
 const missing = () => new ApiError(404, "항목을 찾을 수 없습니다.");

@@ -88,6 +88,22 @@ test("Django account, JWT lifecycle, history operations and active gate on SQLit
     (await token("refresh", { refresh: login.value.refresh })).code,
     200,
   );
+  // Production D1: integer id and text is_active='t'.
+  db.exec("UPDATE auth_user SET is_active='t'; UPDATE accounting_status SET is_active='t'");
+  const types = db.prepare("SELECT typeof(id) AS id_type, typeof(is_active) AS active_type, is_active FROM auth_user").get();
+  assert.deepEqual({...types}, {id_type:"integer", active_type:"text", is_active:"t"});
+  const imported = await token("", {username:"tester", password:"password"});
+  assert.equal(imported.code, 200);
+  access = imported.value.access;
+  assert.equal((await token("verify", {token:access})).code, 200);
+  const refreshed = await token("refresh", {refresh:imported.value.refresh});
+  assert.equal(refreshed.code, 200);
+  assert.equal((await token("verify", {token:refreshed.value.access})).code, 200);
+  db.exec("UPDATE auth_user SET is_active='f'");
+  assert.equal((await token("", {username:"tester", password:"password"})).code, 401);
+  assert.equal((await token("verify", {token:access})).code, 401);
+  assert.equal((await token("refresh", {refresh:imported.value.refresh})).code, 401);
+  db.exec("UPDATE auth_user SET is_active='t'");
   const entry = {
     name: "김",
     category: "감사",

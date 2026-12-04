@@ -5,7 +5,7 @@ export const loginApi = async ({id, password}) => {
     const res = await axios({
         method: 'post',
         validateStatus: status => status < 500,
-        url: `${settings.api_prefix}/token/`,
+        url: `${settings.api_prefix}/token`,
         data: {
             username:id,
             password: password
@@ -19,7 +19,7 @@ export const isLoginedApi = async ({access}) => {
     const res = await axios({
         method: 'post',
         validateStatus: status => status < 500,
-        url: `${settings.api_prefix}/token/verify/`,
+        url: `${settings.api_prefix}/token/verify`,
         data: {
             'token': access
         }
@@ -32,7 +32,7 @@ export const refreshTokenApi = async ({refresh}) => {
     const res = await axios({
         method: 'post',
         validateStatus: status => status < 500,
-        url: `${settings.api_prefix}/token/refresh/`,
+        url: `${settings.api_prefix}/token/refresh`,
         data: {
             refresh: refresh
         }
