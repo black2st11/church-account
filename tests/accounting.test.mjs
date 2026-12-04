@@ -66,7 +66,7 @@ test("Django account, JWT lifecycle, history operations and active gate on SQLit
         method,
         body,
         query: { action: action ? [action] : [], ...query },
-        headers: { authorization: "Bearer " + access },
+        headers: access ? { authorization: "Bearer " + access } : {},
       },
       res,
     );
@@ -75,6 +75,17 @@ test("Django account, JWT lifecycle, history operations and active gate on SQLit
   const history = (...args) => call(historyEndpoint, ...args);
   const token = (path, body) => call(tokenEndpoint, path, "POST", body);
   assert.equal((await history("")).code, 401);
+  const cameraEntry = { name: "카메라", category: "감사", amount: 1000, date: "2026-02-01" };
+  assert.equal((await history("camera-entry")).value, true);
+  assert.equal((await history("camera-entry", "POST", cameraEntry)).code, 201);
+  assert.equal((await history("camera-entry", "POST", { ...cameraEntry, amount: -1 })).code, 400);
+  assert.equal((await history("", "POST", cameraEntry)).code, 401);
+  assert.equal((await history("camera-entry", "PUT", cameraEntry)).code, 401);
+  assert.equal((await history("get_items")).code, 401);
+  db.exec("UPDATE accounting_status SET is_active=0");
+  assert.equal((await history("camera-entry")).value, false);
+  assert.equal((await history("camera-entry", "POST", cameraEntry)).code, 403);
+  db.exec("UPDATE accounting_status SET is_active=1");
   assert.equal(
     (await token("", { username: "tester", password: "wrong" })).code,
     401,
@@ -130,7 +141,7 @@ test("Django account, JWT lifecycle, history operations and active gate on SQLit
     400,
   );
   assert.equal((await history("discard", "POST", { pk: [id] })).code, 200);
-  assert.deepEqual((await history("")).value, []);
+  assert.deepEqual((await history("")).value.map(row => row.name), [cameraEntry.name]);
   assert.equal((await history("deleted")).value[0].id, id);
   assert.equal(
     (await history("recover", "POST", { pk: id })).value[0].deleted,

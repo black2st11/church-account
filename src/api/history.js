@@ -8,7 +8,7 @@ async function request(method, path, data, params) {
       url: "/api/history/" + path,
       data,
       params,
-      headers: { Authorization: "Bearer " + tokenStorage().getItem("access") },
+      headers: path === "camera-entry" ? undefined : { Authorization: "Bearer " + tokenStorage().getItem("access") },
     });
   } catch {
     return false;
@@ -29,3 +29,7 @@ export const destroyHistory = (pk) => request("DELETE", String(pk));
 export const isActive = async () =>
   (await request("GET", "is_active"))?.data === true;
 export const getFile = (path) => request("GET", path);
+
+export const isCameraActive = async () =>
+  (await request("GET", "camera-entry"))?.data === true;
+export const saveCameraEntry = (entry) => request("POST", "camera-entry", entry);
