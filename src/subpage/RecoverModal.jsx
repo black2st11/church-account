@@ -1,68 +1,71 @@
-import { Modal, Table, Space, Button } from 'antd'
-import React, { useEffect, useState } from 'react'
-import {getDeletedHistories, recoverHistory, destroyHistory} from '../api/history'
+import { useEffect, useState } from "react";
+import Dialog from "./Dialog";
+import {
+  getDeletedHistories,
+  recoverHistory,
+  destroyHistory,
+} from "../api/history";
 
-
-const RecoverModal = ({open, setOpen, recoverAction}) => {
-    const [data, setData] = useState([])
-
-    const getHistories = async () => {
-        let res = await getDeletedHistories();
-        if (!res){
-            return alert('삭제 항목을 가져오는 중 에러발생');
-        }
-        setData(res.data)
-    } 
-
-    useEffect(()=>{
-        (async ()=> {
-            await getHistories()
-        })();
-    }, [])
-
-    return (
-        <Modal 
-            open={open}
-            onCancel={()=>{setOpen(false)}}
-            onOk={()=>{setOpen(false)}}
-            footer={[
-                <Button key="submit" type='primary' onClick={()=>setOpen(false)}>확인</Button>
-            ]}
-            >   
-            <Table dataSource={data} style={{margin : '1rem auto'}} pagination={false}>
-                <Table.Column title='일자' dataIndex={'date'} key='date' />
-                <Table.Column title='종류' dataIndex={'category'} key='category' />
-                <Table.Column title='이름' dataIndex={'name'} key='name' />
-                <Table.Column title='금액' dataIndex={'amount'} key='amount' />
-                <Table.Column title='복구' key='action' render={(_, item)=>(
-                    <Space size='middle'>
-                        <Button onClick={async()=>{
-                            let res = await recoverHistory(item.id)
-                            if (!res){
-                                return alert('복구 하는 중 에러발생')
-                            }
-                            await getHistories()
-                            recoverAction()
-                            }}>복구</Button>
-                    </Space>
-                )}
-                />
-                <Table.Column title='삭제' key='action' render={(_, item)=>(
-                    <Space size='middle'>
-                        <Button onClick={async()=>{
-                            let res = await destroyHistory(item.id)
-                            if (!res){
-                                return alert('삭제 하는 중 에러발생')
-                            }
-                            await getHistories()
-                            recoverAction()
-                            }}>삭제</Button>
-                    </Space>
-                )}
-                />
-            </Table>
-        </Modal>
-    )
+export default function RecoverModal({ setOpen, recoverAction }) {
+  const [rows, setRows] = useState(null);
+  async function load() {
+    const res = await getDeletedHistories();
+    if (!res) return alert("삭제 내역을 불러오지 못했습니다.");
+    setRows(res.data);
+  }
+  useEffect(() => {
+    load();
+  }, []);
+  async function change(action, id) {
+    if (!(await action(id))) return alert("변경하지 못했습니다.");
+    await load();
+    recoverAction();
+  }
+  return (
+    <Dialog wide title="삭제 내역 복구" onDismiss={() => setOpen(false)}>
+      <div className="table-scroll">
+        <table className="recovery-table">
+          <thead>
+            <tr>
+              {["일자", "종류", "이름", "금액", "복구", "삭제"].map((h) => (
+                <th key={h}>{h}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows?.map((row) => (
+              <tr key={row.id}>
+                <td>{row.date}</td>
+                <td>{row.category}</td>
+                <td>{row.name}</td>
+                <td>{row.amount.toLocaleString("ko-KR")}</td>
+                <td>
+                  <button onClick={() => change(recoverHistory, row.id)}>
+                    복구
+                  </button>
+                </td>
+                <td>
+                  <button onClick={() => change(destroyHistory, row.id)}>
+                    삭제
+                  </button>
+                </td>
+              </tr>
+            ))}
+            {!rows?.length && (
+              <tr>
+                <td className="empty" colSpan={6}>
+                  {rows ? "삭제된 내역이 없습니다" : "불러오는 중…"}
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+      <footer>
+        <button className="primary" onClick={() => setOpen(false)}>
+          확인
+        </button>
+      </footer>
+    </Dialog>
+  );
 }
-
-export default RecoverModal

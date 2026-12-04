@@ -1,74 +1,71 @@
-import React from "react";
-import { Layout, Button, Checkbox, Form, Input } from "antd";
-import { loginApi } from "../api/auth"; 
+import { useState } from "react";
+import { loginApi } from "../api/auth";
 
-
-const {Header, Content, Footer} = Layout
-
-const LoginPage = () => {
-    const onFinish = async (e) => {
-        console.log(e)
-        const res = await loginApi({id: e.id, password: e.password})
-        if (res.status >= 400 ){
-            alert('로그인에 실패하였습니다. 정보를 확인해주세요.')
-            return
-        }
-        if (e.remember){
-            localStorage.setItem('access', res.data.access)
-            localStorage.setItem('refresh', res.data.refresh)
-        } else {
-            sessionStorage.setItem('access', res.data.access)
-            sessionStorage.setItem('refresh', res.data.refresh)
-        }
-        window.location.replace("/")    
+export default function LoginPage() {
+  const [visible, setVisible] = useState(false);
+  const [error, setError] = useState("");
+  const [pending, setPending] = useState(false);
+  async function login(event) {
+    event.preventDefault();
+    if (pending) return;
+    const form = new FormData(event.currentTarget);
+    setPending(true);
+    setError("");
+    const res = await loginApi({
+      id: form.get("id"),
+      password: form.get("password"),
+    }).catch(() => null);
+    if (!res || res.status >= 400) {
+      setPending(false);
+      return setError(
+        "로그인하지 못했습니다. 아이디와 비밀번호를 확인해주세요.",
+      );
     }
-
-    const onFinishFailed = () => {}
-
-    return (
-        <Layout style={{display:'flex', height: '100vh'}}>
-            <Content style={{display:'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column'}}>
-                <h1>쉴만한교회 회계</h1>
-                <Form 
-                    style={{maxWidth: 500, width: '100%'}}
-                    initialValues={{ remember: true }}
-                    onFinish={onFinish}
-                    onFinishFailed={onFinishFailed}
-                    layout="vertical"
-                    >
-                    <Form.Item
-                        label='ID'
-                        name='id'
-                        rules={[{ required: true, message: 'ID를 입력해주세요.' }]}
-                    >
-                        <Input />
-                    </Form.Item>
-                    <Form.Item
-                        label='PASSWORD'
-                        name='password'
-                        rules={[{ required: true, message: '비밀번호를 입력해주세요.' }]}
-
-                    >
-                        <Input.Password />
-                    </Form.Item>
-                    <Form.Item
-                        name="remember"
-                        valuePropName="checked"
-                        style={{display: 'flex', justifyContent: 'flex-end', width: '100%'}}
-                    >
-                        <Checkbox>자동로그인</Checkbox>
-                    </Form.Item>
-                    <Form.Item 
-                        style={{display: 'flex', justifyContent: 'flex-end', width: '100%'}}
-                    
-                    >
-                        <Button type="primary" htmlType="submit">
-                            로그인
-                        </Button>
-                    </Form.Item>
-                </Form>
-            </Content>
-        </Layout>
-    )
+    for (const storage of [localStorage, sessionStorage]) {
+      storage.removeItem("access");
+      storage.removeItem("refresh");
+    }
+    const storage = form.has("remember") ? localStorage : sessionStorage;
+    storage.setItem("access", res.data.access);
+    storage.setItem("refresh", res.data.refresh);
+    window.location.reload();
+  }
+  return (
+    <main className="login-shell">
+      <section className="login-panel">
+        <h1>회계 장부 로그인</h1>
+        <form onSubmit={login} className="field-stack">
+          <label>
+            아이디
+            <input name="id" autoComplete="username" required />
+          </label>
+          <label htmlFor="login-password">비밀번호</label>
+          <div className="password-field">
+            <input
+              id="login-password"
+              name="password"
+              type={visible ? "text" : "password"}
+              autoComplete="current-password"
+              required
+            />
+            <button
+              type="button"
+              aria-label="비밀번호 표시"
+              aria-pressed={visible}
+              onClick={() => setVisible(!visible)}
+            >
+              {visible ? "숨기기" : "표시"}
+            </button>
+          </div>
+          <label className="check">
+            <input type="checkbox" name="remember" defaultChecked /> 자동로그인
+          </label>
+          {error && <p role="alert">{error}</p>}
+          <button className="primary" disabled={pending}>
+            {pending ? "로그인 중…" : "로그인"}
+          </button>
+        </form>
+      </section>
+    </main>
+  );
 }
-export default LoginPage

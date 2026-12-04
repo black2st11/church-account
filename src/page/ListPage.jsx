@@ -1,26 +1,14 @@
-import React, { useEffect, useRef, useState, memo, useMemo } from "react";
+import {
+  FiCalendar,
+  FiDownload,
+  FiRotateCcw,
+  FiRefreshCw,
+} from "react-icons/fi";
+import React, { useEffect, useState } from "react";
 import { isMobile } from "react-device-detect";
-import {
-  Layout,
-  Button,
-  Modal,
-  DatePicker,
-  Space,
-  Table,
-  Select,
-  Input,
-  message,
-  Card,
-  Tooltip,
-  Divider,
-} from "antd";
-import {
-  MdOutlineDelete,
-  MdOutlineDeleteForever,
-  MdOutlineEdit,
-} from "react-icons/md";
-
-import dayjs from "dayjs";
+import Dialog from "../subpage/Dialog";
+import HistoryTable from "./HistoryTable";
+import { MdOutlineDelete } from "react-icons/md";
 import {
   deleteHistory,
   getHistories,
@@ -38,10 +26,7 @@ import {
 import UpdateModal from "../subpage/UpdateModal";
 import ExportModal from "../subpage/ExportModal";
 import RecoverModal from "../subpage/RecoverModal";
-import settings from "../settings";
 
-const { Header, Content, Footer } = Layout;
-const ENTER = "Enter";
 const defaultOptions = [
   { value: "십일조", label: "십일조" },
   { value: "주정헌금", label: "주정헌금" },
@@ -56,7 +41,7 @@ const defaultOptions = [
 
 const sumData = (categoryArray) => {
   let data = new Intl.NumberFormat().format(
-    categoryArray?.reduce((prevValue, value) => prevValue + value.amount, 0)
+    categoryArray?.reduce((prevValue, value) => prevValue + value.amount, 0),
   );
   return data !== "NaN" ? data : 0;
 };
@@ -71,114 +56,59 @@ const isExist = (arrayProps = [{}], inputProps = "") => {
   return flag;
 };
 
-const Tables = memo(
-  ({
-    data = [],
-    options = [],
-    udpateAction,
-    deleteAction,
-    setPrevOrder,
-    setNextOrder,
-    setDeleteTable,
-    refreshToggle,
-  }) => {
-    return options.map((category, index) => (
-      <Space
-        key={index}
-        direction="vertical"
-        style={{ margin: "1rem", width: "480px" }}
-      >
-        <div style={{ display: "flex" }}>
-          <MdOutlineDeleteForever
-            onClick={() => {
-              setDeleteTable(category.value);
-            }}
-            size={20}
-            cursor={"pointer"}
-          />
-          {category.value} {sumData(data[category.value])}
-          <div style={{ margin: "auto 0 auto auto" }}>
-            <TbArrowBigLeftFilled
-              size={20}
-              style={{ cursor: "pointer", marginRight: "1rem" }}
-              onClick={() => setPrevOrder(category.value)}
-            />
-            <TbArrowBigRightFilled
-              size={20}
-              style={{ cursor: "pointer" }}
-              onClick={() => setNextOrder(category.value)}
-            />
-          </div>
+const Tables = ({
+  data = [],
+  options = [],
+  updateAction,
+  deleteAction,
+  setPrevOrder,
+  setNextOrder,
+  setDeleteTable,
+  refreshToggle,
+}) => {
+  return options.map((category, index) => (
+    <section className="category-card" key={category.value}>
+      <header className="category-heading">
+        <h3>{category.value}</h3>
+        <div className="icon-actions">
+          <button
+            aria-label={category.value + " 앞으로 이동"}
+            disabled={!index}
+            onClick={() => setPrevOrder(category.value)}
+          >
+            <TbArrowBigLeftFilled />
+          </button>
+          <button
+            aria-label={category.value + " 뒤로 이동"}
+            disabled={index === options.length - 1}
+            onClick={() => setNextOrder(category.value)}
+          >
+            <TbArrowBigRightFilled />
+          </button>
+          <button
+            aria-label={category.value + " 항목 삭제"}
+            onClick={() => setDeleteTable(category.value)}
+          >
+            <MdOutlineDelete />
+          </button>
         </div>
-        <Table
-          dataSource={data[category.value]}
-          scroll={{ y: 400 }}
-          pagination={false}
-        >
-          <Table.Column
-            align="center"
-            title="이름"
-            dataIndex={"name"}
-            key={"name"}
-            sorter={(a, b) =>
-              a.name.localeCompare(b.name, "ko", { sensitivity: "base" })
-            }
-            filters={data[category.value]?.map((x) => {
-              return { text: x.name, value: x.name };
-            })}
-            filterMode="menu"
-            filterSearch={true}
-            onFilter={(value, record) => record.name.includes(value)}
-          />
-          <Table.Column
-            align="center"
-            title="금액"
-            key={"amount"}
-            render={(_, record) => (
-              <span>{new Intl.NumberFormat().format(record.amount)}</span>
-            )}
-            sorter={(a, b) => a.amount - b.amount}
-          />
-          <Table.Column
-            align="center"
-            title="더보기"
-            key={"delete_action"}
-            render={(_, record) => (
-              <Space split={<Divider type="vertical" />}>
-                <Tooltip title="수정">
-                  <MdOutlineEdit
-                    onClick={() => udpateAction(record.id)}
-                    size={20}
-                    cursor={"pointer"}
-                  />
-                </Tooltip>
-                <Tooltip title="삭제">
-                  <MdOutlineDelete
-                    onClick={() => deleteAction(record.id)}
-                    size={20}
-                    cursor={"pointer"}
-                  />
-                </Tooltip>
-                <Tooltip title="완전삭제">
-                  <MdOutlineDeleteForever
-                    onClick={async () => {
-                      let res = await destroyHistory(record.id);
-                      refreshToggle();
-                    }}
-                    size={20}
-                    cursor={"pointer"}
-                  />
-                </Tooltip>
-              </Space>
-            )}
-          />
-        </Table>
-      </Space>
-    ));
-  }
-);
+        <div className="category-total"><strong>{sumData(data[category.value])}원</strong><span>{data[category.value]?.length || 0}건</span></div>
+      </header>
+      <HistoryTable
+        rows={data[category.value] || []}
+        edit={updateAction}
+        discard={deleteAction}
+        destroy={async (id) => {
+          if (!(await destroyHistory(id))) return alert("삭제하지 못했습니다.");
+          refreshToggle();
+        }}
+      />
+    </section>
+  ));
+};
 
 const ListPage = () => {
+  const [enabled, setEnabled] = useState(null);
   const [date, setDate] = useState(getToday());
   const [dateModal, setDateModal] = useState(false);
   const [exportModal, setExportModal] = useState(false);
@@ -188,27 +118,15 @@ const ListPage = () => {
   const [updateId, setUpdateId] = useState(null);
   const [options, setOptions] = useState(defaultOptions);
   const [data, setData] = useState({});
-  const [messageApi, contextHolder] = message.useMessage();
+  const [notice, setNotice] = useState("");
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(""), 3500);
+    return () => clearTimeout(timer);
+  }, [notice]);
   const [search, setSearch] = useState("");
   const [refreshToggle, setRefreshToggle] = useState(false);
-  const generateSummary = (data) => {
-    let summary = [];
-    let result = 0;
-    options.forEach((option) => {
-      let sum = data[option.value]?.reduce(
-        (prevValue, value) => prevValue + value.amount,
-        0
-      );
-      sum = sum ? sum : 0;
-      result += sum;
-    });
-    summary.push({
-      name: "합계",
-      value: new Intl.NumberFormat().format(result),
-    });
-    return summary;
-  };
-
+  const entries = Object.values(data).flat();
   const refresh = async () => {
     let res = await getHistories(date);
     if (res) {
@@ -225,26 +143,19 @@ const ListPage = () => {
 
   useEffect(() => {
     if (isMobile) {
-      window.location = `${settings.api_prefix}/history/camera/`;
+      window.location.replace("/camera");
     } else {
-      (async () => {
-        let res = await isActive();
-        if (!res) {
-          alert(res);
-          alert("관리자 페이지에서 활성화를 해주세요.");
-          window.location.href = "https://naver.com";
-        }
-      })();
+      isActive().then(setEnabled);
     }
   }, []);
 
   useEffect(() => {
     (async () => {
-      if (date) {
+      if (date && enabled) {
         await refresh();
       }
     })();
-  }, [date, refreshToggle]);
+  }, [date, refreshToggle, enabled]);
 
   const submit = async () => {
     let res = await saveHistory({ ...item, date });
@@ -252,7 +163,7 @@ const ListPage = () => {
       return alert("항목 저장중 에러발생");
     }
     setItem({ ...item, name: "", amount: 0 });
-    setRefreshToggle(!refreshToggle);
+    setRefreshToggle((value) => !value);
     focusItem("name");
     return true;
   };
@@ -265,12 +176,10 @@ const ListPage = () => {
   const deleteAction = async (id) => {
     let res = await deleteHistory({ id });
     if (!res) {
-      return messageApi.warning(
-        "삭제 처리가 정상적으로 이루어지지 않았습니다."
-      );
+      return setNotice("삭제 처리가 정상적으로 이루어지지 않았습니다.");
     }
-    setRefreshToggle(!refreshToggle);
-    messageApi.info("삭제가 완료되었습니다.");
+    setRefreshToggle((value) => !value);
+    setNotice("삭제가 완료되었습니다.");
   };
 
   const findKey = (key, array = []) => {
@@ -316,8 +225,8 @@ const ListPage = () => {
 
   const setDeleteTable = (key) => {
     if (data[key]) {
-      messageApi.warning(
-        "해당 테이블에는 데이터가 존재합니다. 데이터 삭제이후에 시도해주세요."
+      setNotice(
+        "해당 테이블에는 데이터가 존재합니다. 데이터 삭제이후에 시도해주세요.",
       );
     } else {
       let newOptions = [];
@@ -330,178 +239,163 @@ const ListPage = () => {
     }
   };
 
-  const memoTable = useMemo(
-    () => (
-      <Tables
-        data={data}
-        options={options}
-        udpateAction={updateAction}
-        deleteAction={deleteAction}
-        setPrevOrder={setPrevOrder}
-        setNextOrder={setNextOrder}
-        setDeleteTable={setDeleteTable}
-        refreshToggle={() => setRefreshToggle(!refreshToggle)}
-      />
-    ),
-    [data, options]
-  );
+  if (enabled === null) return null;
+  if (!enabled) return <p>회계 입력을 사용할 수 없습니다.</p>;
 
   return (
-    <Layout className="layout">
-      {contextHolder}
-      <Header style={{ height: "7vh", display: "flex", alignItems: "center" }}>
-        <Button
-          style={{ marginRight: "1rem" }}
-          onClick={() => {
-            setDateModal(true);
-          }}
-        >
-          조회
-        </Button>
-        <Button onClick={() => setExportModal(true)}>출력</Button>
-        <Button
-          style={{ marginLeft: "1rem" }}
-          onClick={() => setRecoverModal(true)}
-        >
-          복구하기
-        </Button>
-        <Button style={{ marginLeft: "auto" }} onClick={refresh}>
-          새로고침
-        </Button>
-      </Header>
-      <Content
-        style={{ height: "80vh", maxWidth: "100vw", overflowX: "scroll" }}
-      >
-        <Card style={{ width: 300, margin: "1rem auto 1rem 1rem" }}>
-          {generateSummary(data).map((item, index) => (
-            <div
-              key={index}
-              style={{
-                display: "flex",
-                borderBottom: "1px solid #292929",
-                paddingBottom: "0.5rem",
-                alignItems: "center",
-                marginTop: "0.5rem",
+    <main className="ledger">
+      {notice && (
+        <p className="toast" role="status">
+          {notice}
+        </p>
+      )}
+      <div className="ledger-toolbar">
+        <h1 className="sr-only">헌금 장부</h1>
+        <div className="toolbar-actions">
+          <button onClick={() => setDateModal(true)}>
+            <FiCalendar /> {date} · 날짜 조회
+          </button>
+          <button onClick={() => setExportModal(true)}>
+            <FiDownload /> 출력
+          </button>
+          <button onClick={() => setRecoverModal(true)}>
+            <FiRotateCcw /> 복구하기
+          </button>
+          <button onClick={refresh}>
+            <FiRefreshCw /> 새로고침
+          </button>
+        </div>
+      </div>
+      <div className="ledger-main">
+        <section className="ledger-summary" aria-label="조회일 집계">
+          <div>
+            <span>헌금 합계</span>
+            <strong>
+              {entries
+                .reduce((sum, row) => sum + row.amount, 0)
+                .toLocaleString("ko-KR")}
+              <small>원</small>
+            </strong>
+          </div>
+          <div>
+            <span>등록 내역</span>
+            <strong>
+              {entries.length}
+              <small>건</small>
+            </strong>
+          </div>
+        </section>
+        <section className="ledger-details">
+          <div className="categories-toolbar">
+            <h2>항목별 내역</h2>
+            <form
+              className="add-category"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const name = search.trim();
+                if (!name) return;
+                if (isExist(options, name))
+                  return setNotice("이미 등록된 항목입니다.");
+                setOptions([...options, { value: name, label: name }]);
+                setSearch("");
               }}
             >
-              <div style={{ width: "10rem" }}>{item.name}</div>
-              <div>{item.value}</div>
-            </div>
-          ))}
-        </Card>
-        <div style={{ width: "20rem", margin: "1rem" }}>
-          <Input.Search
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="추가할 항목을 입력해주세요."
-            enterButton="추가"
-            style={{ minWidth: "20rem" }}
-            onSearch={(e) => {
-              if (!isExist(options, e)) {
-                let newOptions = options.slice();
-                newOptions.push({ value: e, label: e });
-                setOptions(newOptions);
-                setSearch("");
-                setRefreshToggle(!refreshToggle);
-              } else {
-                alert("이미 등록되어진 항목입니다.");
-              }
-            }}
-          />
-        </div>
+              <input
+                aria-label="추가할 헌금 항목"
+                placeholder="추가할 헌금 항목"
+                value={search}
+                maxLength={50}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+              <button>추가</button>
+            </form>
+          </div>
 
-        <div style={{ display: "flex" }}>
-          <div style={{ display: "flex" }}>{memoTable}</div>
-        </div>
-      </Content>
-      <Footer style={{ height: "13vh", background: "white", display: "flex" }}>
-        <Space>
-          <label
-            htmlFor="category"
-            style={{ display: "flex", alignItems: "center" }}
+          <div
+            className="category-list"
+            role="region"
+            aria-label="항목별 표 가로 보기"
+            tabIndex={0}
           >
-            <span style={{ width: "3rem" }}>종류:</span>
-            <Select
-              value={item.category}
-              id="category"
+            <Tables
+              data={data}
               options={options}
-              style={{ width: "100px" }}
-              onChange={(e) => setItem({ ...item, category: e })}
-              placeholder="선택"
-            ></Select>
-          </label>
-          <label
-            htmlFor="name"
-            style={{ display: "flex", alignItems: "center" }}
-          >
-            <span style={{ width: "3rem" }}>이름:</span>
-            <Input
-              id="name"
-              value={item.name}
-              onChange={(e) => setItem({ ...item, name: e.target.value })}
+              updateAction={updateAction}
+              deleteAction={deleteAction}
+              setPrevOrder={setPrevOrder}
+              setNextOrder={setNextOrder}
+              setDeleteTable={setDeleteTable}
+              refreshToggle={() => setRefreshToggle((value) => !value)}
             />
-          </label>
-          <label
-            htmlFor="amount"
-            style={{ display: "flex", alignItems: "center" }}
-          >
-            <span style={{ width: "3rem" }}>금액:</span>
-            <Input
-              value={returnValueByNumberFormat(item.amount)}
-              id="amount"
-              onKeyDown={async (e) => {
-                if (e.key == ENTER) {
-                  await submit();
-                }
-              }}
-              onChange={(e) => {
-                setItem({
-                  ...item,
-                  amount: returnValueByNumber(e.target.value),
-                });
-              }}
-            />
-          </label>
-          <Button
-            type="primary"
-            onClick={async () => {
-              await submit();
-            }}
-          >
-            저장
-          </Button>
-        </Space>
-      </Footer>
-      <Modal
-        open={dateModal}
-        footer={[
-          <Button
-            key="submit"
-            type="primary"
-            onClick={() => setDateModal(false)}
-          >
-            확인
-          </Button>,
-        ]}
-        onOk={() => {
-          setDateModal(false);
+          </div>
+        </section>
+      </div>
+      <form
+        className="ledger-entry"
+        onSubmit={(e) => {
+          e.preventDefault();
+          submit();
         }}
-        onCancel={() => {
-          setDateModal(false);
-        }}
-        title="날짜 설정"
-        width={300}
       >
-        <DatePicker
-          value={date ? dayjs(date) : dayjs(getToday())}
-          onChange={(_, dateString) => {
-            setDate(dateString ? dateString : getToday());
-          }}
-        />
-      </Modal>
+        <h2>헌금 입력</h2>
+        <label htmlFor="category">
+          종류
+          <select
+            id="category"
+            required
+            value={item.category || ""}
+            onChange={(e) => setItem({ ...item, category: e.target.value })}
+          >
+            <option value="" disabled>
+              종류 선택
+            </option>
+            {options.map((o) => (
+              <option key={o.value}>{o.value}</option>
+            ))}
+          </select>
+        </label>
+        <label htmlFor="name">
+          이름
+          <input
+            id="name"
+            required
+            maxLength={50}
+            value={item.name}
+            onChange={(e) => setItem({ ...item, name: e.target.value })}
+          />
+        </label>
+        <label htmlFor="amount">
+          금액 (원)
+          <input
+            id="amount"
+            inputMode="numeric"
+            value={returnValueByNumberFormat(item.amount)}
+            onChange={(e) =>
+              setItem({ ...item, amount: returnValueByNumber(e.target.value) })
+            }
+          />
+        </label>
+        <button className="primary">저장</button>
+      </form>
+      {dateModal && (
+        <Dialog title="날짜 설정" onDismiss={() => setDateModal(false)}>
+          <label className="field-stack">
+            조회일
+            <input
+              type="date"
+              value={date}
+              onChange={(e) => setDate(e.target.value || getToday())}
+            />
+          </label>
+          <footer>
+            <button className="primary" onClick={() => setDateModal(false)}>
+              확인
+            </button>
+          </footer>
+        </Dialog>
+      )}
       {exportModal && (
         <ExportModal
-          open={exportModal}
           setOpen={setExportModal}
           exports={[
             { name: "엑셀출력", link: `export_excel_by_week?date=${date}` },
@@ -510,15 +404,13 @@ const ListPage = () => {
               link: `export_excel_for_dimode?date=${date}`,
             },
             { name: "xml출력", link: `export_xml?date=${date}` },
-            { name: "회원 출력" },
           ]}
         />
       )}
       {updateModal && (
         <UpdateModal
-          open={updateModal}
           updateAction={() => {
-            setRefreshToggle(!refreshToggle);
+            setRefreshToggle((value) => !value);
           }}
           setOpen={(e) => {
             setUpdateModal(e);
@@ -529,16 +421,15 @@ const ListPage = () => {
       )}
       {recoverModal && (
         <RecoverModal
-          open={recoverModal}
           recoverAction={() => {
-            setRefreshToggle(!refreshToggle);
+            setRefreshToggle((value) => !value);
           }}
           setOpen={(e) => {
             setRecoverModal(e);
           }}
         />
       )}
-    </Layout>
+    </main>
   );
 };
 

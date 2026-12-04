@@ -13,7 +13,7 @@ export const returnValueByNumber = (value) => {
 }
 
 export const focusItem = (key) => {
-    document.getElementById(key).focus()
+    document.getElementById(key)?.focus()
 }
 
 export const getToday = () => {
