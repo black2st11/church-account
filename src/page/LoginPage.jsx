@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { loginApi } from "../api/auth";
+import { FiEye, FiEyeOff } from "react-icons/fi";
+import { isLoginedApi, loginApi } from "../api/auth";
 
-export default function LoginPage() {
+export default function LoginPage({ onAuthenticated }) {
   const [visible, setVisible] = useState(false);
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
@@ -15,11 +16,16 @@ export default function LoginPage() {
       id: form.get("id"),
       password: form.get("password"),
     }).catch(() => null);
-    if (!res || res.status >= 400) {
+    if (res?.status !== 200 || typeof res.data?.access !== "string" || typeof res.data?.refresh !== "string") {
       setPending(false);
       return setError(
-        "로그인하지 못했습니다. 아이디와 비밀번호를 확인해주세요.",
+        res?.status === 401 ? "아이디와 비밀번호를 확인해주세요." : "로그인 서버에 연결하지 못했습니다. 잠시 뒤 다시 시도해주세요.",
       );
+    }
+    const verified = await isLoginedApi({ access: res.data.access }).catch(() => null);
+    if (verified?.status !== 200) {
+      setPending(false);
+      return setError("로그인 정보는 일치하지만 세션을 확인하지 못했습니다. 잠시 뒤 다시 시도해주세요.");
     }
     for (const storage of [localStorage, sessionStorage]) {
       storage.removeItem("access");
@@ -28,7 +34,7 @@ export default function LoginPage() {
     const storage = form.has("remember") ? localStorage : sessionStorage;
     storage.setItem("access", res.data.access);
     storage.setItem("refresh", res.data.refresh);
-    window.location.reload();
+    onAuthenticated();
   }
   return (
     <main className="login-shell">
@@ -39,7 +45,7 @@ export default function LoginPage() {
             아이디
             <input name="id" autoComplete="username" required />
           </label>
-          <label htmlFor="login-password">비밀번호</label>
+          <div className="password-group"><label htmlFor="login-password">비밀번호</label>
           <div className="password-field">
             <input
               id="login-password"
@@ -54,9 +60,9 @@ export default function LoginPage() {
               aria-pressed={visible}
               onClick={() => setVisible(!visible)}
             >
-              {visible ? "숨기기" : "표시"}
+              {visible ? <FiEyeOff aria-hidden="true" /> : <FiEye aria-hidden="true" />}
             </button>
-          </div>
+          </div></div>
           <label className="check">
             <input type="checkbox" name="remember" defaultChecked /> 자동로그인
           </label>

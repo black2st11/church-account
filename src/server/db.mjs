@@ -1,3 +1,6 @@
+// Django imports can store true as text ('t'); local SQLite uses integer 1.
+export const activeFlagSql = "LOWER(CAST(is_active AS TEXT)) IN ('1', 't', 'true')";
+
 export function localDatabase() {
   return process.env.NODE_ENV === "development" && process.env.ACCOUNTING_LOCAL_DB;
 }

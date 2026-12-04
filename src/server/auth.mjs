@@ -1,7 +1,7 @@
 import { pbkdf2, timingSafeEqual, randomUUID } from "node:crypto";
 import { promisify } from "node:util";
 import { errors, jwtVerify, SignJWT } from "jose";
-import { ApiError, query } from "./db.mjs";
+import { activeFlagSql, ApiError, query } from "./db.mjs";
 
 const derive = promisify(pbkdf2);
 const unauthorized = () => new ApiError(401, "인증이 필요합니다.");
@@ -78,7 +78,7 @@ async function verifiedClaims(token, type, allowExchange = false) {
   if (payload.token_type !== type || !Number.isSafeInteger(payload.user_id))
     throw unauthorized();
   const users = await query(
-    "SELECT id FROM auth_user WHERE id = ? AND is_active = 1",
+    `SELECT id FROM auth_user WHERE id = ? AND ${activeFlagSql}`,
     [payload.user_id],
   );
   if (!users.length) throw unauthorized();
@@ -124,7 +124,7 @@ export async function tokenEndpoint(req, res) {
   )
     throw unauthorized();
   const [user] = await query(
-    "SELECT id, password, is_active FROM auth_user WHERE username = ?",
+    `SELECT id, password FROM auth_user WHERE username = ? AND ${activeFlagSql}`,
     [body.username],
   );
   const valid = await passwordMatches(
@@ -132,7 +132,7 @@ export async function tokenEndpoint(req, res) {
     user?.password ||
       "pbkdf2_sha256$600000$unknown$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
   );
-  if (!valid || !user?.is_active) throw unauthorized();
+  if (!valid || !user) throw unauthorized();
   return res.json({
     access: await issue(user.id, "access"),
     refresh: await issue(user.id, "refresh"),

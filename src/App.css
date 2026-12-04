@@ -100,13 +100,15 @@
 }
 .add-category { display: grid; grid-template-columns: minmax(0,1fr) max-content; gap: 6px; }
 .add-category button { white-space: nowrap; }
-.password-field { display: flex; gap: 6px; }
+.password-group { display: grid; gap: 9px; }
+.password-field { position: relative; }
+.login-panel .password-field input { padding-right: 48px; }
+.login-panel .password-field button { position: absolute; inset: 1px 1px 1px auto; width: 42px; padding: 0; background: transparent; color: var(--muted); }
 .field-stack, .field-stack > label:not(.check), .filter-list { display: grid; gap: 9px; }
 .field-stack { gap: 15px; }
 .field-stack > label, .sheet { color: var(--ink); }
 .check, .filter-list label { display: flex; align-items: center; gap: 8px; }
 input[type="checkbox"] { accent-color: var(--blue); }
-.password-field { margin-top: -8px; }
 .table-scroll { max-height: 400px; overflow: auto; }
 .history-table, .recovery-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 14px; }
 .history-table { table-layout: fixed; }
