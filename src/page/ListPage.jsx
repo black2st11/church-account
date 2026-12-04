@@ -110,14 +110,15 @@ const Tables = ({
 const ListPage = () => {
   const [enabled, setEnabled] = useState(null);
   const [date, setDate] = useState(getToday());
-  const [dateModal, setDateModal] = useState(false);
+  const [draftDate, setDraftDate] = useState(null);
   const [exportModal, setExportModal] = useState(false);
   const [updateModal, setUpdateModal] = useState(false);
   const [recoverModal, setRecoverModal] = useState(false);
   const [item, setItem] = useState({ name: "", category: null, amount: 0 });
   const [updateId, setUpdateId] = useState(null);
   const [options, setOptions] = useState(defaultOptions);
-  const [data, setData] = useState({});
+  const [result, setResult] = useState(null);
+  const data = result?.data || {};
   const [notice, setNotice] = useState("");
   useEffect(() => {
     if (!notice) return;
@@ -127,20 +128,6 @@ const ListPage = () => {
   const [search, setSearch] = useState("");
   const [refreshToggle, setRefreshToggle] = useState(false);
   const entries = Object.values(data).flat();
-  const refresh = async () => {
-    let res = await getHistories(date);
-    if (res) {
-      setData(res.data);
-      let newOptions = options.slice();
-      for (let key in res.data) {
-        if (!isExist(options, key)) {
-          newOptions.push({ value: key, label: key });
-        }
-      }
-      setOptions(newOptions);
-    }
-  };
-
   useEffect(() => {
     if (isMobile) {
       window.location.replace("/camera");
@@ -150,11 +137,24 @@ const ListPage = () => {
   }, []);
 
   useEffect(() => {
-    (async () => {
-      if (date && enabled) {
-        await refresh();
+    if (!enabled) return;
+    let current = true;
+    getHistories(date).then((res) => {
+      if (!current) return;
+      if (!res) {
+        setResult((previous) => previous || { error: true });
+        setNotice("내역을 불러오지 못했습니다. 다시 조회해 주세요.");
+        return;
       }
-    })();
+      setResult({ data: res.data });
+      setOptions((previous) => [
+        ...previous,
+        ...Object.keys(res.data)
+          .filter((key) => !isExist(previous, key))
+          .map((key) => ({ value: key, label: key })),
+      ]);
+    });
+    return () => { current = false; };
   }, [date, refreshToggle, enabled]);
 
   const submit = async () => {
@@ -252,7 +252,7 @@ const ListPage = () => {
       <div className="ledger-toolbar">
         <h1 className="sr-only">헌금 장부</h1>
         <div className="toolbar-actions">
-          <button onClick={() => setDateModal(true)}>
+          <button onClick={() => setDraftDate(date)}>
             <FiCalendar /> {date} · 날짜 조회
           </button>
           <button onClick={() => setExportModal(true)}>
@@ -261,74 +261,76 @@ const ListPage = () => {
           <button onClick={() => setRecoverModal(true)}>
             <FiRotateCcw /> 복구하기
           </button>
-          <button onClick={refresh}>
+          <button onClick={() => setRefreshToggle((value) => !value)}>
             <FiRefreshCw /> 새로고침
           </button>
         </div>
       </div>
       <div className="ledger-main">
-        <section className="ledger-summary" aria-label="조회일 집계">
-          <div>
-            <span>헌금 합계</span>
-            <strong>
-              {entries
-                .reduce((sum, row) => sum + row.amount, 0)
-                .toLocaleString("ko-KR")}
-              <small>원</small>
-            </strong>
-          </div>
-          <div>
-            <span>등록 내역</span>
-            <strong>
-              {entries.length}
-              <small>건</small>
-            </strong>
-          </div>
-        </section>
-        <section className="ledger-details">
-          <div className="categories-toolbar">
-            <h2>항목별 내역</h2>
-            <form
-              className="add-category"
-              onSubmit={(e) => {
-                e.preventDefault();
-                const name = search.trim();
-                if (!name) return;
-                if (isExist(options, name))
-                  return setNotice("이미 등록된 항목입니다.");
-                setOptions([...options, { value: name, label: name }]);
-                setSearch("");
-              }}
-            >
-              <input
-                aria-label="추가할 헌금 항목"
-                placeholder="추가할 헌금 항목"
-                value={search}
-                maxLength={50}
-                onChange={(e) => setSearch(e.target.value)}
-              />
-              <button>추가</button>
-            </form>
-          </div>
+        {result?.data ? <>
+          <section className="ledger-summary" aria-label="조회일 집계">
+            <div>
+              <span>헌금 합계</span>
+              <strong>
+                {entries
+                  .reduce((sum, row) => sum + row.amount, 0)
+                  .toLocaleString("ko-KR")}
+                <small>원</small>
+              </strong>
+            </div>
+            <div>
+              <span>등록 내역</span>
+              <strong>
+                {entries.length}
+                <small>건</small>
+              </strong>
+            </div>
+          </section>
+          <section className="ledger-details">
+            <div className="categories-toolbar">
+              <h2>항목별 내역</h2>
+              <form
+                className="add-category"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const name = search.trim();
+                  if (!name) return;
+                  if (isExist(options, name))
+                    return setNotice("이미 등록된 항목입니다.");
+                  setOptions([...options, { value: name, label: name }]);
+                  setSearch("");
+                }}
+              >
+                <input
+                  aria-label="추가할 헌금 항목"
+                  placeholder="추가할 헌금 항목"
+                  value={search}
+                  maxLength={50}
+                  onChange={(e) => setSearch(e.target.value)}
+                />
+                <button>추가</button>
+              </form>
+            </div>
 
-          <div
-            className="category-list"
-            role="region"
-            aria-label="항목별 표 가로 보기"
-            tabIndex={0}
-          >
-            <Tables
-              data={data}
-              options={options}
-              updateAction={updateAction}
-              deleteAction={deleteAction}
-              setPrevOrder={setPrevOrder}
-              setNextOrder={setNextOrder}
-              setDeleteTable={setDeleteTable}
-              refreshToggle={() => setRefreshToggle((value) => !value)}
-            />
-          </div>
-        </section>
+            <div
+              className="category-list"
+              role="region"
+              aria-label="항목별 표 가로 보기"
+              tabIndex={0}
+            >
+              <Tables
+                data={data}
+                options={options}
+                updateAction={updateAction}
+                deleteAction={deleteAction}
+                setPrevOrder={setPrevOrder}
+                setNextOrder={setNextOrder}
+                setDeleteTable={setDeleteTable}
+                refreshToggle={() => setRefreshToggle((value) => !value)}
+              />
+            </div>
+          </section>
+        </> : <p role="status">{result?.error ? "조회에 실패했습니다." : "내역을 불러오는 중입니다."}</p>}
       </div>
       <form
         className="ledger-entry"
@@ -377,18 +379,24 @@ const ListPage = () => {
         </label>
         <button className="primary">저장</button>
       </form>
-      {dateModal && (
-        <Dialog title="날짜 설정" onDismiss={() => setDateModal(false)}>
+      {draftDate !== null && (
+        <Dialog title="날짜 설정" onDismiss={() => setDraftDate(null)}>
           <label className="field-stack">
             조회일
             <input
               type="date"
-              value={date}
-              onChange={(e) => setDate(e.target.value || getToday())}
+              value={draftDate}
+              onChange={(e) => setDraftDate(e.target.value)}
             />
           </label>
           <footer>
-            <button className="primary" onClick={() => setDateModal(false)}>
+            <button className="primary" disabled={!draftDate} onClick={() => {
+              if (draftDate !== date) {
+                setResult(null);
+                setDate(draftDate);
+              }
+              setDraftDate(null);
+            }}>
               확인
             </button>
           </footer>

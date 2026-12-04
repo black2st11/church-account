@@ -48,11 +48,12 @@ function positiveId(id) {
 }
 
 export async function historyEndpoint(req, res) {
-  await requireUser(req);
   const path = req.query.action?.join("/") || "";
   const method = req.method;
+  const camera = path === "camera-entry" && (method === "GET" || method === "POST");
+  if (!camera) await requireUser(req);
   const [status] = await query(`SELECT ${active} AS enabled`);
-  if (path === "is_active" && method === "GET")
+  if ((camera || path === "is_active") && method === "GET")
     return res.json(Boolean(status.enabled));
   if (!status.enabled)
     throw new ApiError(403, "현재 회계 입력이 비활성 상태입니다.");
@@ -103,13 +104,14 @@ export async function historyEndpoint(req, res) {
     if (!rows.length) throw missing();
     return res.json(rows.map(serialize));
   }
-  if (!path && method === "POST") {
+  if ((!path || camera) && method === "POST") {
     const rows = await query(
       `INSERT INTO accounting_history (name, category, amount, date) SELECT ?, ?, ?, ? WHERE ${active} RETURNING ${fields}`,
       validateEntry(req.body || {}),
     );
     if (!rows.length)
       throw new ApiError(403, "현재 회계 입력이 비활성 상태입니다.");
+    if (camera) return res.status(201).end();
     return res.status(201).json(serialize(rows[0]));
   }
   if (!positiveId(path)) throw missing();

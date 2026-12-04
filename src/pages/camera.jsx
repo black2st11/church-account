@@ -1,16 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 import { FiEdit3, FiPlus, FiChevronRight } from "react-icons/fi";
 import decodeQR from "jsqr";
-import App from "../App";
-import { isActive, saveHistory } from "../api/history";
+import { isCameraActive, saveCameraEntry } from "../api/history";
 import { getToday } from "../util";
+
+const maxAmount = 2147483647;
 
 function scannedEntry(text) {
   const [name, category] = text.split(",");
   return name && category ? { name, category, amount: 0 } : null;
 }
 
-function CameraInput() {
+export default function CameraPage() {
   const [enabled, setEnabled] = useState(null);
   const [cameraError, setCameraError] = useState("");
   const [attempt, setAttempt] = useState(0);
@@ -23,7 +24,7 @@ function CameraInput() {
   const video = useRef(null);
   const savingRef = useRef(false);
   useEffect(() => {
-    isActive().then(setEnabled);
+    isCameraActive().then(setEnabled);
   }, []);
   const editing = Boolean(entry);
   useEffect(() => {
@@ -101,7 +102,7 @@ function CameraInput() {
     savingRef.current = true;
     setSaving(true);
     try {
-      const result = await saveHistory({ ...entry, date: getToday() });
+      const result = await saveCameraEntry({ ...entry, date: getToday() });
       if (result) setEntry(null);
       setNotice(
         result
@@ -179,13 +180,25 @@ function CameraInput() {
             <label className="amount-field">
               금액 (원)
               <input
-                type="number"
+                type="text"
                 inputMode="numeric"
-                min="0"
-                max="2147483647"
                 required
-                value={entry.amount}
-                onChange={(e) => setEntry({ ...entry, amount: e.target.value })}
+                value={entry.amount.toLocaleString("ko-KR")}
+                onChange={(e) => {
+                  const input = e.currentTarget;
+                  const digits = input.value.replaceAll(",", "");
+                  if (!/^\d*$/.test(digits) || Number(digits) > maxAmount) return;
+                  const amount = digits === "" ? "" : Number(digits);
+                  const digitsBeforeCaret = input.value.slice(0, input.selectionStart).replaceAll(",", "").length;
+                  const formatted = amount.toLocaleString("ko-KR");
+                  let caret = 0;
+                  let count = 0;
+                  while (caret < formatted.length && count < digitsBeforeCaret) {
+                    if (formatted[caret++] !== ",") count++;
+                  }
+                  setEntry({ ...entry, amount });
+                  requestAnimationFrame(() => input.setSelectionRange(caret, caret));
+                }}
               />
             </label>
             <button
@@ -200,6 +213,7 @@ function CameraInput() {
                   key={n}
                   type="button"
                   aria-label={n + "원 추가"}
+                  disabled={Number(entry.amount) + n > maxAmount}
 
                   onClick={() =>
                     setEntry({ ...entry, amount: Number(entry.amount) + n })
@@ -217,7 +231,4 @@ function CameraInput() {
       <p role="status">{notice}</p>
     </main>
   );
-}
-export default function CameraPage() {
-  return <App Screen={CameraInput} />;
 }
