@@ -163,7 +163,10 @@ test("Django account, JWT lifecycle, history operations and active gate on SQLit
   );
   db.exec("UPDATE accounting_status SET is_active=0");
   assert.equal((await history("is_active")).value, false);
-  assert.equal((await history("get_items")).code, 403);
+  const inactiveList = await history("get_items", "GET", {}, { date: entry.date });
+  assert.equal(inactiveList.code, 200);
+  assert.equal(inactiveList.value[entry.category][0].id, id);
+  assert.equal((await history(String(id))).code, 403);
   assert.equal((await history(String(id), "DELETE")).code, 403);
   db.exec("UPDATE accounting_status SET is_active=1");
   assert.equal((await history(String(id), "DELETE")).code, 200);

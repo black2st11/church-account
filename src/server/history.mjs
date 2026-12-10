@@ -53,7 +53,7 @@ function positiveId(id) {
 async function listHistories(req, res, path) {
   const userId = await signedAccessUserId(req);
   const conditions = [path === "deleted" ? "h.deleted IS NOT NULL" : "h.deleted IS NULL"];
-  const params = [userId];
+  const params = [];
   const single = positiveId(path);
   if (single) {
     conditions.push("h.id = ?");
@@ -72,6 +72,23 @@ async function listHistories(req, res, path) {
     params.push(value);
   }
 
+  if (path === "get_items") {
+    const rows = await query(
+      `SELECT h.id, h.name, h.category, h.amount, h.date
+       FROM auth_user u LEFT JOIN accounting_history h ON ${conditions.join(" AND ")}
+       WHERE u.id = ? AND ${activeFlagSql}
+       ORDER BY h.name, h.date, h.id`,
+      [...params, userId],
+    );
+    if (!rows.length) throw unauthorized();
+    if (invalidFilter) throw bad("검색 조건을 확인해주세요.");
+    const groups = Object.create(null);
+    for (const row of rows) {
+      if (row.id !== null) (groups[row.category] ??= []).push(row);
+    }
+    return res.json(groups);
+  }
+
   // Keep the access decision even if no history matches the filter.
   const rows = await query(
     `WITH access_gate AS (${userStatusSql})
@@ -79,7 +96,7 @@ async function listHistories(req, res, path) {
      FROM access_gate LEFT JOIN accounting_history h
        ON access_gate.enabled AND ${conditions.join(" AND ")}
      ORDER BY h.name, h.date, h.id`,
-    params,
+    [userId, ...params],
   );
   if (!rows.length) throw unauthorized();
   if (!rows[0].enabled) throw disabled();
@@ -89,11 +106,7 @@ async function listHistories(req, res, path) {
     if (!records.length) throw missing();
     return res.json(serialize(records[0]));
   }
-  if (path !== "get_items") return res.json(records.map(serialize));
-  const groups = Object.create(null);
-  for (const { deleted, ...row } of records)
-    (groups[row.category] ??= []).push(row);
-  return res.json(groups);
+  return res.json(records.map(serialize));
 }
 
 export async function historyEndpoint(req, res) {
