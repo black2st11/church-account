@@ -82,7 +82,7 @@
 .capture-form { padding: 24px; }
 .capture-form fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 .identity-fields { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
-.capture-form input { width: 100%; padding: 12px; font-weight: 600; }
+.capture-form input { width: 100%; padding: 12px; font-size: max(16px, 1rem); font-weight: 600; }
 .amount-field { margin-top: 24px; }
 .amount-field input { font-size: 36px; letter-spacing: -.05em; background: transparent; padding: 4px 0; border-radius: 0; border-bottom: 2px solid #c8defe; }
 .capture-form .amount-field + button { background: transparent; color: var(--muted); padding-left: 0; font-size: 14px; }
