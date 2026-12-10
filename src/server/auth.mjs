@@ -4,7 +4,7 @@ import { errors, jwtVerify, SignJWT } from "jose";
 import { activeFlagSql, ApiError, query } from "./db.mjs";
 
 const derive = promisify(pbkdf2);
-const unauthorized = () => new ApiError(401, "인증이 필요합니다.");
+export const unauthorized = () => new ApiError(401, "인증이 필요합니다.");
 
 export async function passwordMatches(password, encoded) {
   const [algorithm, rounds, salt, digest] = encoded.split("$");
@@ -61,7 +61,7 @@ async function verifyLegacyRefresh(token) {
   return payload;
 }
 
-async function verifiedClaims(token, type, allowExchange = false) {
+async function signedClaims(token, type, allowExchange = false) {
   const key = signingKey();
   let payload;
   let legacy = false;
@@ -77,6 +77,11 @@ async function verifiedClaims(token, type, allowExchange = false) {
   }
   if (payload.token_type !== type || !Number.isSafeInteger(payload.user_id))
     throw unauthorized();
+  return { payload, legacy };
+}
+
+async function verifiedClaims(token, type, allowExchange = false) {
+  const { payload, legacy } = await signedClaims(token, type, allowExchange);
   const users = await query(
     `SELECT id FROM auth_user WHERE id = ? AND ${activeFlagSql}`,
     [payload.user_id],
@@ -90,11 +95,14 @@ export async function verify(token, type) {
   return payload.user_id;
 }
 
-export function requireUser(req) {
-  return verify(
-    req.headers.authorization?.match(/^Bearer (\S+)$/i)?.[1],
-    "access",
-  );
+function bearerToken(req) {
+  return req.headers.authorization?.match(/^Bearer (\S+)$/i)?.[1];
+}
+
+// The caller must check this user's active status in its database query.
+export async function signedAccessUserId(req) {
+  const { payload } = await signedClaims(bearerToken(req), "access");
+  return payload.user_id;
 }
 
 export async function tokenEndpoint(req, res) {
