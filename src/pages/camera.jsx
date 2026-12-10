@@ -4,6 +4,8 @@ import decodeQR from "jsqr";
 import { isCameraActive, saveCameraEntry } from "../api/history";
 import { getToday } from "../util";
 
+import CategoryInput, { defaultCategories } from "../subpage/CategoryInput";
+
 const maxAmount = 2147483647;
 
 function scannedEntry(text) {
@@ -18,6 +20,7 @@ export default function CameraPage() {
   const [activeDevice, setActiveDevice] = useState("");
   const [devices, setDevices] = useState([]);
   const [device, setDevice] = useState("");
+  const [categories, setCategories] = useState(defaultCategories);
   const [entry, setEntry] = useState(null);
   const [notice, setNotice] = useState("");
   const [saving, setSaving] = useState(false);
@@ -103,7 +106,11 @@ export default function CameraPage() {
     setSaving(true);
     try {
       const result = await saveCameraEntry({ ...entry, date: getToday() });
-      if (result) setEntry(null);
+      if (result) {
+        const category = entry.category.trim();
+        setCategories(previous => previous.includes(category) ? previous : [...previous, category]);
+        setEntry(null);
+      }
       setNotice(
         result
           ? "저장했습니다."
@@ -161,22 +168,18 @@ export default function CameraPage() {
       {entry && (
         <form className="capture-form" onSubmit={submit}>
           <fieldset disabled={saving}>
-            <div className="identity-fields">{[
-              ["name", "이름"],
-              ["category", "종류"],
-            ].map(([key, label]) => (
-              <label key={key}>
-                {label}
-                <input
-                  required
-                  maxLength={50}
-                  value={entry[key]}
-                  onChange={(e) =>
-                    setEntry({ ...entry, [key]: e.target.value })
-                  }
-                />
+            <div className="identity-fields">
+              <label>
+                이름
+                <input required maxLength={50} value={entry.name}
+                  onChange={event => setEntry({ ...entry, name: event.target.value })} />
               </label>
-            ))}</div>
+              <CategoryInput
+                value={entry.category}
+                options={categories}
+                onChange={category => setEntry({ ...entry, category })}
+              />
+            </div>
             <label className="amount-field">
               금액 (원)
               <input

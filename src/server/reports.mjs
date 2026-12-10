@@ -19,11 +19,9 @@ const defaultOrder = [
   "주정헌금",
   "감사헌금",
   "선교헌금",
-  "생일감사",
   "오병이어",
   "건축헌금",
   "일천번제",
-  "성단봉사",
 ];
 const thin = { style: "thin" };
 const border = { top: thin, left: thin, bottom: thin, right: thin };
