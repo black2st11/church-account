@@ -28,7 +28,7 @@ test("Django account, JWT lifecycle, history operations and active gate on SQLit
     "pbkdf2_sha256$1000$salt$" +
       pbkdf2Sync("password", "salt", 1000, 32, "sha256").toString("base64"),
   );
-  t.mock.method(globalThis, "fetch", async (url, options) => {
+  const d1Fetch = t.mock.method(globalThis, "fetch", async (url, options) => {
     assert.equal(
       url,
       "https://api.cloudflare.com/client/v4/accounts/test/d1/database/test/query",
@@ -77,7 +77,9 @@ test("Django account, JWT lifecycle, history operations and active gate on SQLit
   assert.equal((await history("")).code, 401);
   const cameraEntry = { name: "카메라", category: "감사", amount: 1000, date: "2026-02-01" };
   assert.equal((await history("camera-entry")).value, true);
+  const beforeCameraSave = d1Fetch.mock.callCount();
   assert.equal((await history("camera-entry", "POST", cameraEntry)).code, 201);
+  assert.equal(d1Fetch.mock.callCount() - beforeCameraSave, 1);
   assert.equal((await history("camera-entry", "POST", { ...cameraEntry, amount: -1 })).code, 400);
   assert.equal((await history("", "POST", cameraEntry)).code, 401);
   assert.equal((await history("camera-entry", "PUT", cameraEntry)).code, 401);
@@ -111,6 +113,9 @@ test("Django account, JWT lifecycle, history operations and active gate on SQLit
   assert.equal(refreshed.code, 200);
   assert.equal((await token("verify", {token:refreshed.value.access})).code, 200);
   db.exec("UPDATE auth_user SET is_active='f'");
+  assert.equal((await history("is_active")).code, 401);
+  assert.equal((await history("", "POST", cameraEntry)).code, 401);
+  assert.equal((await history("get_items")).code, 401);
   assert.equal((await token("", {username:"tester", password:"password"})).code, 401);
   assert.equal((await token("verify", {token:access})).code, 401);
   assert.equal((await token("refresh", {refresh:imported.value.refresh})).code, 401);
@@ -122,16 +127,25 @@ test("Django account, JWT lifecycle, history operations and active gate on SQLit
     amount: 1200,
   };
   assert.equal((await history("", "POST", { ...entry, amount: -1 })).code, 400);
+  const beforeSave = d1Fetch.mock.callCount();
   const saved = await history("", "POST", entry);
   assert.equal(saved.code, 201);
+  assert.equal(d1Fetch.mock.callCount() - beforeSave, 2);
   const id = saved.value.id;
+  const beforeDetail = d1Fetch.mock.callCount();
+  assert.deepEqual((await history(String(id))).value, saved.value);
+  assert.equal(d1Fetch.mock.callCount() - beforeDetail, 1);
   assert.equal((await history("", "POST", entry)).code, 409);
+  const beforeList = d1Fetch.mock.callCount();
   assert.equal(
     (await history("get_items", "GET", {}, { date: entry.date })).value[
       "감사"
     ][0].amount,
     1200,
   );
+  assert.equal(d1Fetch.mock.callCount() - beforeList, 1);
+  assert.deepEqual(Object.keys((await history("get_items", "GET", {}, { date: "2000-01-01" })).value), []);
+  assert.equal((await history("get_items", "GET", {}, { date: [] })).code, 400);
   assert.equal(
     (await history(String(id), "PUT", { ...entry, amount: 2000 })).value.amount,
     2000,
@@ -149,6 +163,7 @@ test("Django account, JWT lifecycle, history operations and active gate on SQLit
   );
   db.exec("UPDATE accounting_status SET is_active=0");
   assert.equal((await history("is_active")).value, false);
+  assert.equal((await history("get_items")).code, 403);
   assert.equal((await history(String(id), "DELETE")).code, 403);
   db.exec("UPDATE accounting_status SET is_active=1");
   assert.equal((await history(String(id), "DELETE")).code, 200);

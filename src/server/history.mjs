@@ -1,10 +1,13 @@
 import { validDate, weekNumber } from "./calendar.mjs";
 import { activeFlagSql, ApiError, query } from "./db.mjs";
-import { requireUser } from "./auth.mjs";
+import { signedAccessUserId, unauthorized } from "./auth.mjs";
 import { exportReport, formats } from "./reports.mjs";
 
 const active =
   `EXISTS (SELECT 1 FROM accounting_status WHERE name = '활성' AND ${activeFlagSql})`;
+const statusSql = `SELECT ${active} AS enabled`;
+const userStatusSql = `${statusSql} FROM auth_user WHERE id = ? AND ${activeFlagSql}`;
+const disabled = () => new ApiError(403, "현재 회계 입력이 비활성 상태입니다.");
 const fields = "id, name, category, amount, date, deleted";
 const bad = (message) => new ApiError(400, message);
 const missing = () => new ApiError(404, "항목을 찾을 수 없습니다.");
@@ -47,16 +50,68 @@ function positiveId(id) {
   );
 }
 
+async function listHistories(req, res, path) {
+  const userId = await signedAccessUserId(req);
+  const conditions = [path === "deleted" ? "h.deleted IS NOT NULL" : "h.deleted IS NULL"];
+  const params = [userId];
+  const single = positiveId(path);
+  if (single) {
+    conditions.push("h.id = ?");
+    params.push(path);
+  }
+  let invalidFilter = false;
+  for (const key of single ? [] : ["date", "category", "name"]) {
+    const value = req.query[key];
+    if (value === undefined) continue;
+    if (typeof value !== "string") {
+      invalidFilter = true;
+      conditions.push("0");
+      break;
+    }
+    conditions.push(`h.${key} = ?`);
+    params.push(value);
+  }
+
+  // Keep the access decision even if no history matches the filter.
+  const rows = await query(
+    `WITH access_gate AS (${userStatusSql})
+     SELECT access_gate.enabled, h.id, h.name, h.category, h.amount, h.date, h.deleted
+     FROM access_gate LEFT JOIN accounting_history h
+       ON access_gate.enabled AND ${conditions.join(" AND ")}
+     ORDER BY h.name, h.date, h.id`,
+    params,
+  );
+  if (!rows.length) throw unauthorized();
+  if (!rows[0].enabled) throw disabled();
+  if (invalidFilter) throw bad("검색 조건을 확인해주세요.");
+  const records = rows[0].id === null ? [] : rows.map(({ enabled, ...row }) => row);
+  if (single) {
+    if (!records.length) throw missing();
+    return res.json(serialize(records[0]));
+  }
+  if (path !== "get_items") return res.json(records.map(serialize));
+  const groups = Object.create(null);
+  for (const { deleted, ...row } of records)
+    (groups[row.category] ??= []).push(row);
+  return res.json(groups);
+}
+
 export async function historyEndpoint(req, res) {
   const path = req.query.action?.join("/") || "";
   const method = req.method;
+  if (method === "GET" && (positiveId(path) || ["", "get_items", "deleted"].includes(path)))
+    return listHistories(req, res, path);
   const camera = path === "camera-entry" && (method === "GET" || method === "POST");
-  if (!camera) await requireUser(req);
-  const [status] = await query(`SELECT ${active} AS enabled`);
-  if ((camera || path === "is_active") && method === "GET")
+  if (camera && method === "GET") {
+    const [status] = await query(statusSql);
     return res.json(Boolean(status.enabled));
-  if (!status.enabled)
-    throw new ApiError(403, "현재 회계 입력이 비활성 상태입니다.");
+  }
+  if (!camera) {
+    const [status] = await query(userStatusSql, [await signedAccessUserId(req)]);
+    if (!status) throw unauthorized();
+    if (path === "is_active" && method === "GET") return res.json(Boolean(status.enabled));
+    if (!status.enabled) throw disabled();
+  }
 
   if (method === "GET" && formats.has(path)) {
     if (!validDate(req.query.date)) throw bad("날짜를 확인해주세요.");
@@ -66,31 +121,6 @@ export async function historyEndpoint(req, res) {
       [req.query.ordering || []].flat(),
     );
     return result ? res.json(result) : res.status(202).end();
-  }
-  if (method === "GET" && ["", "get_items", "deleted"].includes(path)) {
-    const conditions = [
-      path === "deleted" ? "deleted IS NOT NULL" : "deleted IS NULL",
-    ];
-    const params = [];
-    for (const key of ["date", "category", "name"]) {
-      if (req.query[key] !== undefined) {
-        if (typeof req.query[key] !== "string")
-          throw bad("검색 조건을 확인해주세요.");
-        conditions.push(key + " = ?");
-        params.push(req.query[key]);
-      }
-    }
-    const rows = await query(
-      `SELECT ${fields} FROM accounting_history WHERE ${conditions.join(" AND ")} ORDER BY name, date, id`,
-      params,
-    );
-    if (path === "get_items") {
-      const groups = Object.create(null);
-      for (const { deleted, ...row } of rows)
-        (groups[row.category] ??= []).push(row);
-      return res.json(groups);
-    }
-    return res.json(rows.map(serialize));
   }
   if (["discard", "recover"].includes(path) && method === "POST") {
     const ids = [req.body?.pk].flat();
@@ -105,24 +135,25 @@ export async function historyEndpoint(req, res) {
     return res.json(rows.map(serialize));
   }
   if ((!path || camera) && method === "POST") {
+    let entry;
+    try {
+      entry = validateEntry(req.body || {});
+    } catch (error) {
+      if (camera && !(await query(statusSql))[0].enabled) throw disabled();
+      throw error;
+    }
     const rows = await query(
       `INSERT INTO accounting_history (name, category, amount, date) SELECT ?, ?, ?, ? WHERE ${active} RETURNING ${fields}`,
-      validateEntry(req.body || {}),
+      entry,
     );
     if (!rows.length)
-      throw new ApiError(403, "현재 회계 입력이 비활성 상태입니다.");
+      throw disabled();
     if (camera) return res.status(201).end();
     return res.status(201).json(serialize(rows[0]));
   }
   if (!positiveId(path)) throw missing();
   let rows;
   switch (method) {
-    case "GET":
-      rows = await query(
-        `SELECT ${fields} FROM accounting_history WHERE id = ? AND deleted IS NULL`,
-        [path],
-      );
-      break;
     case "PUT":
       rows = await query(
         `UPDATE accounting_history SET name=?, category=?, amount=?, date=? WHERE id=? AND deleted IS NULL AND ${active} RETURNING ${fields}`,
