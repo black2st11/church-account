@@ -24,6 +24,8 @@ export default function CameraPage() {
   const [entry, setEntry] = useState(null);
   const [notice, setNotice] = useState("");
   const [saving, setSaving] = useState(false);
+  const categoryInput = useRef(null);
+  const amountInput = useRef(null);
   const video = useRef(null);
   const savingRef = useRef(false);
   useEffect(() => {
@@ -171,12 +173,19 @@ export default function CameraPage() {
             <div className="identity-fields">
               <label>
                 이름
-                <input required maxLength={50} value={entry.name}
+                <input required autoFocus={entry.name === ""} enterKeyHint="next" maxLength={50} value={entry.name}
+                  onKeyDown={event => {
+                    if (event.key !== "Enter" || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+                    event.preventDefault();
+                    if (entry.name.trim()) categoryInput.current.focus();
+                  }}
                   onChange={event => setEntry({ ...entry, name: event.target.value })} />
               </label>
               <CategoryInput
                 value={entry.category}
                 options={categories}
+                inputRef={categoryInput}
+                onConfirm={() => amountInput.current.focus()}
                 onChange={category => setEntry({ ...entry, category })}
               />
             </div>
@@ -184,6 +193,7 @@ export default function CameraPage() {
               금액 (원)
               <input
                 type="text"
+                ref={amountInput}
                 inputMode="numeric"
                 required
                 value={entry.amount.toLocaleString("ko-KR")}
