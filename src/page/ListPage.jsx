@@ -18,7 +18,7 @@ import {
 } from "../api/history";
 import { TbArrowBigLeftFilled, TbArrowBigRightFilled } from "react-icons/tb";
 import {
-  returnValueByNumber,
+  parseAmountInput,
   returnValueByNumberFormat,
   focusItem,
   getToday,
@@ -27,17 +27,9 @@ import UpdateModal from "../subpage/UpdateModal";
 import ExportModal from "../subpage/ExportModal";
 import RecoverModal from "../subpage/RecoverModal";
 
-const defaultOptions = [
-  { value: "십일조", label: "십일조" },
-  { value: "주정헌금", label: "주정헌금" },
-  { value: "감사헌금", label: "감사헌금" },
-  { value: "선교헌금", label: "선교헌금" },
-  { value: "생일감사", label: "생일감사" },
-  { value: "오병이어", label: "오병이어" },
-  { value: "건축헌금", label: "건축헌금" },
-  { value: "일천번제", label: "일천번제" },
-  { value: "성단봉사", label: "성단봉사" },
-];
+import CategoryInput, { defaultCategories } from "../subpage/CategoryInput";
+
+const defaultOptions = defaultCategories.map(value => ({ value, label: value }));
 
 const sumData = (categoryArray) => {
   let data = new Intl.NumberFormat().format(
@@ -340,22 +332,11 @@ const ListPage = () => {
         }}
       >
         <h2>헌금 입력</h2>
-        <label htmlFor="category">
-          종류
-          <select
-            id="category"
-            required
-            value={item.category || ""}
-            onChange={(e) => setItem({ ...item, category: e.target.value })}
-          >
-            <option value="" disabled>
-              종류 선택
-            </option>
-            {options.map((o) => (
-              <option key={o.value}>{o.value}</option>
-            ))}
-          </select>
-        </label>
+        <CategoryInput
+          value={item.category || ""}
+          options={options.map(option => option.value)}
+          onChange={category => setItem({ ...item, category })}
+        />
         <label htmlFor="name">
           이름
           <input
@@ -373,7 +354,7 @@ const ListPage = () => {
             inputMode="numeric"
             value={returnValueByNumberFormat(item.amount)}
             onChange={(e) =>
-              setItem({ ...item, amount: returnValueByNumber(e.target.value) })
+              setItem({ ...item, amount: parseAmountInput(e.target.value, item.amount) })
             }
           />
         </label>

@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
+import CategoryInput from "./CategoryInput";
 import Dialog from "./Dialog";
 import { getHistory, updateHistory } from "../api/history";
-import { returnValueByNumberFormat, returnValueByNumber } from "../util";
+import { returnValueByNumberFormat, parseAmountInput } from "../util";
 
 export default function UpdateModal({ setOpen, id, options, updateAction }) {
   const [data, setData] = useState(null);
@@ -37,17 +38,11 @@ export default function UpdateModal({ setOpen, id, options, updateAction }) {
               onChange={(e) => setData({ ...data, name: e.target.value })}
             />
           </label>
-          <label>
-            종류
-            <select
-              value={data.category}
-              onChange={(e) => setData({ ...data, category: e.target.value })}
-            >
-              {options.map((o) => (
-                <option key={o.value}>{o.value}</option>
-              ))}
-            </select>
-          </label>
+          <CategoryInput
+            value={data.category}
+            options={options.map(option => option.value)}
+            onChange={category => setData({ ...data, category })}
+          />
           <label>
             금액
             <input
@@ -56,7 +51,7 @@ export default function UpdateModal({ setOpen, id, options, updateAction }) {
               onChange={(e) =>
                 setData({
                   ...data,
-                  amount: returnValueByNumber(e.target.value),
+                  amount: parseAmountInput(e.target.value, data.amount),
                 })
               }
             />

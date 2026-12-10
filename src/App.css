@@ -153,3 +153,14 @@ input[type="checkbox"] { accent-color: var(--blue); }
   .ledger-summary { padding-block: 6px; margin-bottom: 6px; }
   .category-card { max-height: none; }
 }
+
+.category-input { position: relative; display: grid; gap: 8px; min-width: 0; }
+.category-input ul {
+  position: absolute; top: 100%; left: 0; right: 0; z-index: 4;
+  max-height: min(220px, 30dvh); overflow-y: auto; margin: 3px 0; padding: 4px;
+  list-style: none; background: white; color: var(--ink);
+  border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 4px 15px #19243520;
+}
+.ledger-entry .category-input ul { top: auto; bottom: 44px; }
+.category-input li { padding: 10px; border-radius: 6px; cursor: pointer; }
+.category-input li:hover, .category-input li[aria-selected=true] { background: #edf4ff; color: var(--blue); }

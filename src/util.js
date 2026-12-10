@@ -5,11 +5,11 @@ export const returnValueByNumberFormat = (value) => {
     return new Intl.NumberFormat().format(value)
 }
 
-export const returnValueByNumber = (value) => {
-    if(!value){
-        return 0
-    }
-    return parseInt(value.split(',').join(''))
+export const parseAmountInput = (value, previousAmount) => {
+    const digits = value.replaceAll(",", "");
+    if (!/^\d*$/.test(digits)) return previousAmount;
+    const amount = Number(digits);
+    return amount <= 2147483647 ? amount : previousAmount;
 }
 
 export const focusItem = (key) => {
